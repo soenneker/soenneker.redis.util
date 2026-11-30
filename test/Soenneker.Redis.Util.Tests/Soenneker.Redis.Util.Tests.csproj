@@ -8,9 +8,9 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Documents.Document" Version="11.0.2769" />
+        <PackageReference Include="Soenneker.Documents.Document" Version="11.0.2771" />
         <PackageReference Include="Soenneker.Tests.HostedUnit" Version="11.0.397" />
-        <PackageReference Include="Soenneker.Utils.Test" Version="11.0.348" />
+        <PackageReference Include="Soenneker.Utils.Test" Version="11.0.349" />
         <PackageReference Include="TUnit" Version="1.90.0" />
     </ItemGroup>
 
