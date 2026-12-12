@@ -21,6 +21,10 @@ namespace Soenneker.Redis.Util;
 
 public sealed partial class RedisUtil : IRedisUtil
 {
+    private static readonly Action<ILogger, string, TimeSpan, Exception?> _logTtl =
+        LoggerMessage.Define<string, TimeSpan>(LogLevel.Debug, default, ">> REDIS: TTL for key: {key} is {timespan:c}",
+            new LogDefineOptions { SkipEnabledCheck = true });
+
     private readonly bool _log;
     private readonly ILogger<RedisUtil> _logger;
     private readonly IRedisClient _redisClient;
@@ -1044,7 +1048,7 @@ public sealed partial class RedisUtil : IRedisUtil
                 if (ttl == null)
                     _logger.LogDebug(">> REDIS: Key {key} does not exist or has no expiration", redisKey);
                 else
-                    _logger.LogDebug(">> REDIS: TTL for key: {key} is {timespan}", redisKey, ttl.Value.ToString("c"));
+                    _logTtl(_logger, redisKey, ttl.Value, null);
             }
 
             return ttl;
