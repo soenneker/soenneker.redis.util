@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -166,18 +167,18 @@ public sealed partial class RedisUtil : IRedisUtil
     public async ValueTask<T?> GetHash<T>(string redisKey, string field, CancellationToken cancellationToken = default)
         where T : class
     {
-        string? cacheValue = await GetHash(redisKey, field, cancellationToken).NoSync();
-        if (cacheValue == null)
+        using Lease<byte>? lease = await GetLease(redisKey, cancellationToken, (RedisValue)field).NoSync();
+        if (lease is null)
             return null;
 
         try
         {
-            return JsonUtil.Deserialize<T>(cacheValue);
+            return JsonUtil.Deserialize<T>(lease.Span);
         }
         catch (Exception e)
         {
             _logger.LogError(e, ">> REDIS: Error deserializing object with key: {key} and value: {value}", redisKey,
-                cacheValue);
+                Encoding.UTF8.GetString(lease.Span));
             return null;
         }
     }
@@ -187,18 +188,18 @@ public sealed partial class RedisUtil : IRedisUtil
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
 
-        string? cacheValue = await GetHash(redisKey, field, cancellationToken).NoSync();
-        if (cacheValue == null)
+        using Lease<byte>? lease = await GetLease(redisKey, cancellationToken, (RedisValue)field).NoSync();
+        if (lease is null)
             return null;
 
         try
         {
-            return JsonUtil.Deserialize(cacheValue, typeInfo);
+            return JsonUtil.Deserialize(lease.Span, typeInfo);
         }
         catch (Exception e)
         {
             _logger.LogError(e, ">> REDIS: Error deserializing object with key: {key} and value: {value}", redisKey,
-                cacheValue);
+                Encoding.UTF8.GetString(lease.Span));
             return null;
         }
     }
@@ -281,7 +282,7 @@ public sealed partial class RedisUtil : IRedisUtil
         }
     }
 
-    private async ValueTask<Lease<byte>?> GetLease(string redisKey, CancellationToken cancellationToken)
+    private async ValueTask<Lease<byte>?> GetLease(string redisKey, CancellationToken cancellationToken, RedisValue? field = null)
     {
         if (redisKey.IsNullOrEmpty())
         {
@@ -293,10 +294,24 @@ public sealed partial class RedisUtil : IRedisUtil
         {
             IDatabase db = await GetDb(cancellationToken).NoSync();
 
-            Lease<byte>? lease = await AwaitLease(db.StringGetLeaseAsync(redisKey), cancellationToken).NoSync();
+            Task<Lease<byte>?> read = field.HasValue ? db.HashGetLeaseAsync(redisKey, field.Value) : db.StringGetLeaseAsync(redisKey);
+            Lease<byte>? lease = await AwaitLease(read, cancellationToken).NoSync();
 
-            if (_log && lease is null && _logger.IsEnabled(LogLevel.Debug))
-                _logger.LogDebug(">> REDIS: Key {key} does not exist", redisKey);
+            try
+            {
+                if (_log && _logger.IsEnabled(LogLevel.Debug))
+                {
+                    if (lease is null)
+                        _logger.LogDebug(">> REDIS: Key {key} does not exist", redisKey);
+                    else if (field.HasValue)
+                        _logger.LogDebug(">> REDIS: Retrieved key: {key} \r\n {result}", redisKey, Encoding.UTF8.GetString(lease.Span));
+                }
+            }
+            catch
+            {
+                lease?.Dispose();
+                throw;
+            }
 
             return lease;
         }
