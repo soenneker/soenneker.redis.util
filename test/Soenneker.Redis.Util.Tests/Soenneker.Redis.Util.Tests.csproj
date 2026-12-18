@@ -11,7 +11,7 @@
         <PackageReference Include="Soenneker.Documents.Document" Version="11.0.2799" />
         <PackageReference Include="Soenneker.Tests.HostedUnit" Version="11.0.462" />
         <PackageReference Include="Soenneker.Utils.Test" Version="11.0.352" />
-        <PackageReference Include="TUnit" Version="1.95.4" />
+        <PackageReference Include="TUnit" Version="1.95.5" />
     </ItemGroup>
 
     <ItemGroup>
