@@ -24,6 +24,25 @@ public class RedisUtilTests : HostedUnitTest
     }
 
     [Test]
+    public void BuildKey_preserves_separators_and_escapes_each_present_segment()
+    {
+        RedisUtil.BuildKey("root", null, "", "a:b").Should().Be("root::a%3Ab");
+        RedisUtil.BuildKey("root", "a/b", "x y", "%").Should().Be("root:a%2Fb:x%20y:%25");
+        RedisUtil.BuildKey("root", "a-._~0").Should().Be("root:a-._~0");
+        RedisUtil.BuildKey("root", "\u00e9").Should().Be("root:%C3%A9");
+        RedisUtil.BuildKey("root", null).Should().Be("root");
+    }
+
+    [Test]
+    public void BuildKey_preserves_long_segments_across_buffer_boundary()
+    {
+        string key = new string('x', 255);
+        RedisUtil.BuildKey("root", key, "", "/").Should().Be("root:" + key + "::%2F");
+        string longKey = new string(':', 300);
+        RedisUtil.BuildKey("root", longKey).Should().Be("root:" + longKey.ToEscaped());
+    }
+
+    [Test]
     public async ValueTask Set_item_should_exist(CancellationToken cancellationToken)
     {
         string key = Faker.Random.AlphaNumeric(20);

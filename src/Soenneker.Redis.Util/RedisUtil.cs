@@ -11,6 +11,7 @@ using Soenneker.Utils.BackgroundQueue.Abstract;
 using Soenneker.Utils.Json;
 using StackExchange.Redis;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Runtime.CompilerServices;
@@ -1075,6 +1076,8 @@ public sealed partial class RedisUtil : IRedisUtil
         }
     }
 
+    private static readonly SearchValues<char> _unreserved = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~");
+
     /// <summary>
     /// Escapes the keys for safety.
     /// </summary>
@@ -1087,7 +1090,10 @@ public sealed partial class RedisUtil : IRedisUtil
         if (key == null)
             return cacheKey;
 
-        return BuildEscapedKey(cacheKey, key.ToEscaped(), null, null);
+        if (!key.AsSpan().ContainsAnyExcept(_unreserved))
+            return string.Concat(cacheKey, ":", key);
+
+        return EscapeKeys(cacheKey, key, null, null);
     }
 
     /// <summary>
@@ -1100,7 +1106,7 @@ public sealed partial class RedisUtil : IRedisUtil
     [Pure]
     public static string BuildKey(string cacheKey, string? key1, string? key2)
     {
-        return BuildEscapedKey(cacheKey, key1?.ToEscaped(), key2?.ToEscaped(), null);
+        return BuildKey(cacheKey, key1, key2, null);
     }
 
     /// <summary>
@@ -1114,7 +1120,36 @@ public sealed partial class RedisUtil : IRedisUtil
     [Pure]
     public static string BuildKey(string cacheKey, string? key1, string? key2, string? key3)
     {
+        if (key2 is null && key3 is null)
+            return BuildKey(cacheKey, key1);
+
+        if (!key1.AsSpan().ContainsAnyExcept(_unreserved) && !key2.AsSpan().ContainsAnyExcept(_unreserved) &&
+            !key3.AsSpan().ContainsAnyExcept(_unreserved))
+            return BuildEscapedKey(cacheKey, key1, key2, key3);
+
+        return EscapeKeys(cacheKey, key1, key2, key3);
+    }
+
+    private static string EscapeKeys(string cacheKey, string? key1, string? key2, string? key3)
+    {
+        Span<char> suffix = stackalloc char[256];
+        int offset = 0;
+        if (TryAppend(suffix, ref offset, key1) && TryAppend(suffix, ref offset, key2) && TryAppend(suffix, ref offset, key3))
+            return string.Concat(cacheKey, suffix[..offset]);
+
         return BuildEscapedKey(cacheKey, key1?.ToEscaped(), key2?.ToEscaped(), key3?.ToEscaped());
+
+        static bool TryAppend(Span<char> suffix, ref int offset, string? key)
+        {
+            if (key is null)
+                return true;
+            if (offset == suffix.Length || !Uri.TryEscapeDataString(key, suffix[(offset + 1)..], out int written))
+                return false;
+
+            suffix[offset] = ':';
+            offset += written + 1;
+            return true;
+        }
     }
 
     private static string BuildEscapedKey(string cacheKey, string? key1, string? key2, string? key3)
