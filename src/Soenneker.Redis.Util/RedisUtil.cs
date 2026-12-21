@@ -178,8 +178,9 @@ public sealed partial class RedisUtil : IRedisUtil
         }
         catch (Exception e)
         {
-            _logger.LogError(e, ">> REDIS: Error deserializing object with key: {key} and value: {value}", redisKey,
-                Encoding.UTF8.GetString(lease.Span));
+            if (_logger.IsEnabled(LogLevel.Error))
+                _logger.LogError(e, ">> REDIS: Error deserializing object with key: {key} and value: {value}", redisKey,
+                    Encoding.UTF8.GetString(lease.Span));
             return null;
         }
     }
@@ -199,8 +200,9 @@ public sealed partial class RedisUtil : IRedisUtil
         }
         catch (Exception e)
         {
-            _logger.LogError(e, ">> REDIS: Error deserializing object with key: {key} and value: {value}", redisKey,
-                Encoding.UTF8.GetString(lease.Span));
+            if (_logger.IsEnabled(LogLevel.Error))
+                _logger.LogError(e, ">> REDIS: Error deserializing object with key: {key} and value: {value}", redisKey,
+                    Encoding.UTF8.GetString(lease.Span));
             return null;
         }
     }
@@ -251,12 +253,14 @@ public sealed partial class RedisUtil : IRedisUtil
     {
         ArgumentNullException.ThrowIfNull(redisKeys);
 
-        if (redisKeys.Count == 0)
+        int count = redisKeys.Count;
+        if (count == 0)
             return 0;
 
-        var keys = new RedisKey[redisKeys.Count];
+        RedisKey single = default;
+        RedisKey[]? keys = count == 1 ? null : new RedisKey[count];
 
-        for (var i = 0; i < keys.Length; i++)
+        for (var i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -268,12 +272,18 @@ public sealed partial class RedisUtil : IRedisUtil
                 return null;
             }
 
-            keys[i] = redisKey;
+            if (keys is null)
+                single = redisKey;
+            else
+                keys[i] = redisKey;
         }
 
         try
         {
             IDatabase db = await GetDb(cancellationToken).NoSync();
+            if (keys is null)
+                return await Await(db.KeyExistsAsync(single), cancellationToken).NoSync() ? 1 : 0;
+
             return await Await(db.KeyExistsAsync(keys), cancellationToken).NoSync();
         }
         catch (Exception e)

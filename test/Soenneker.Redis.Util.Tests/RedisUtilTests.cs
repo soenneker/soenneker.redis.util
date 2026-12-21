@@ -76,6 +76,9 @@ public class RedisUtilTests : HostedUnitTest
         await _util.Set(first, "1", cancellationToken: cancellationToken);
         await _util.Set(second, "1", cancellationToken: cancellationToken);
 
+        (await _util.CountExisting([first], cancellationToken)).Should().Be(1);
+        (await _util.CountExisting([missing], cancellationToken)).Should().Be(0);
+        (await _util.CountExisting([first, first], cancellationToken)).Should().Be(2);
         long? count = await _util.CountExisting(new List<string> {first, second, missing}, cancellationToken);
 
         count.Should().Be(2);
